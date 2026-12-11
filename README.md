@@ -29,7 +29,7 @@ A few things it does that aren't obvious:
 - when a channel hides likes or turns off comments, the API leaves the field out. The CSV gets an empty cell, not a zero
 - the key lives in `.env`, which never goes to Git
 
-More detail (in Slovak) is in [youtube_api/README.md](youtube_api/README.md).
+More detail (in Slovak) is in [youtube_api/README.md](youtube_api/README.md). The story behind it, with screenshots, is on [my portfolio](https://kukucafrederik.netlify.app/en/projects/youtube-api/).
 
 ## Who wrote what
 
