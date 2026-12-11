@@ -1,19 +1,31 @@
 import os
 import csv
+from pathlib import Path
 from dotenv import load_dotenv
 from googleapiclient.discovery import build
 from datetime import datetime, timezone
 
-load_dotenv()
-API_KEY = os.getenv("YOUTUBE_API_KEY")
-if not API_KEY:
-    raise ValueError("YOUTUBE_API_KEY was not found.")
+DATA_DIR = Path(__file__).parent / "data" # Cesta k suboru, nie k priecinku z ktoreho skript spustim
 DATE_TODAY = datetime.now().strftime("%d-%m-%y")
+
+
+def get_client():
+    """Create the API client. The key is needed only here, so charts from a saved CSV work without it."""
+    load_dotenv()
+    api_key = os.getenv("YOUTUBE_API_KEY")
+    if not api_key:
+        raise ValueError("YOUTUBE_API_KEY was not found.")
+    return build('youtube', 'v3', developerKey=api_key)
+
+
+def count_or_empty(statistics, key):
+    """Vypnute komentare alebo skryte likes v odpovedi chybaju. To nie je nula, preto ostane prazdne pole."""
+    return int(statistics[key]) if key in statistics else ''
 
 class YoutubeData:
     """Model that gets youtube's channel data and saves them as .csv file."""
 
-    def __init__(self, youtube_channel, start_date=None):
+    def __init__(self, youtube_channel, start_date=None, client=None):
         """Initialize model's core attributes."""
         self.youtube_channel = youtube_channel
         self.channel_name = youtube_channel.removeprefix('@').lower()
@@ -22,11 +34,7 @@ class YoutubeData:
             start_date = datetime(2026, 1, 1, tzinfo=timezone.utc)
         self.start_date = start_date
 
-        self.youtube = build(
-            'youtube',
-            'v3',
-            developerKey=API_KEY,
-        )
+        self.youtube = client or get_client() # V testoch sem posielam falosneho klienta
 
     def get_uploads_playlist_id(self):
         """Get video's playlist IDs."""
@@ -35,6 +43,8 @@ class YoutubeData:
             forHandle=self.youtube_channel,
         )       
         response = request.execute()
+        if not response.get('items'):
+            raise ValueError(f"Channel {self.youtube_channel} was not found.")
         channel = response['items'][0]
         uploads_playlist_id = channel['contentDetails']['relatedPlaylists']['uploads']
         return uploads_playlist_id
@@ -90,9 +100,9 @@ class YoutubeData:
                         'video_id': video['id'],
                         'title': snippet['title'],
                         'published_at': snippet['publishedAt'],
-                        'views': int(statistics.get('viewCount', 0)),
-                        'likes': int(statistics.get('likeCount', 0)),
-                        'comments': int(statistics.get('commentCount', 0)),
+                        'views': count_or_empty(statistics, 'viewCount'),
+                        'likes': count_or_empty(statistics, 'likeCount'),
+                        'comments': count_or_empty(statistics, 'commentCount'),
                         'duration': content_details['duration'],
                     }
                 )
@@ -101,8 +111,10 @@ class YoutubeData:
     def download_csv(self):
         """Saves the videos resources in a .csv file."""
         videos = self.get_videos_resources()
+        DATA_DIR.mkdir(exist_ok=True)
+        filename = DATA_DIR / f"{self.channel_name}({DATE_TODAY}).csv"
 
-        with open(f"data/{self.channel_name}({DATE_TODAY}).csv", "w", newline="", encoding="utf-8") as file:
+        with open(filename, "w", newline="", encoding="utf-8") as file:
             fieldnames = [
                 'video_id',
                 'title',
@@ -119,7 +131,6 @@ class YoutubeData:
             writer.writeheader()
             writer.writerows(videos)
 
-        filename = f"data/{self.channel_name}({DATE_TODAY}).csv"
         return filename
 
 #===============================================================================================================
